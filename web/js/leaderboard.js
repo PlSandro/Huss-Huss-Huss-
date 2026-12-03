@@ -61,3 +61,45 @@ function valid(e) {
   return e && typeof e.name === "string" && Number.isFinite(e.score) && Number.isFinite(e.huss)
     && Number.isFinite(e.duration) && Number.isFinite(e.date);
 }
+
+// Shared leaderboard: scores are appended to a text file by server/app.py.
+export class RemoteBoard {
+  constructor(base) { this.base = base.replace(/\/$/, ""); this.entries = []; this.total = 0; }
+
+  static async connect(candidates) {
+    for (const base of candidates.filter(Boolean)) {
+      const rb = new RemoteBoard(base);
+      try { await rb.refresh(); return rb; } catch { /* try next */ }
+    }
+    return null;
+  }
+
+  async refresh() {
+    const res = await fetchJson(`${this.base}/scores?limit=${MAX_ENTRIES}`);
+    if (!Array.isArray(res.scores)) throw new Error("bad response");
+    this.entries = res.scores;
+    this.total = res.total || res.scores.length;
+    return this.entries;
+  }
+
+  async add({ name, huss, duration, dabs }) {
+    const res = await fetchJson(`${this.base}/scores`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: cleanName(name), huss, duration, dabs }),
+    });
+    this.entries = res.scores;
+    this.total = res.total;
+    return res;  // {rank, entry, scores, total}
+  }
+}
+
+async function fetchJson(url, opts = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    const r = await fetch(url, { ...opts, signal: ctrl.signal });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+    return data;
+  } finally { clearTimeout(timer); }
+}

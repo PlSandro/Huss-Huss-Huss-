@@ -46,7 +46,7 @@
               <label for="player-name">Ton pseudo</label>
               <div class="row">
                 <input id="player-name" type="text" maxlength="16" autocomplete="nickname" placeholder="Anonyme">
-                <button class="btn primary" type="submit">Enregistrer</button>
+                <button id="btn-save" class="btn primary" type="submit">Enregistrer</button>
               </div>
             </form>
             <p id="result-rank" class="result-rank" hidden></p>
@@ -75,12 +75,12 @@
 
       <div class="panel board">
         <div class="board-head">
-          <h3>Classement</h3>
+          <h3 id="board-title">Classement</h3>
           <button id="btn-clear-board" class="link" type="button" hidden>Effacer</button>
         </div>
         <ol id="board" class="board-list"></ol>
         <p id="board-empty" class="log-empty">Aucun score. Lance un défi pour ouvrir le classement.</p>
-        <p class="hint">Enregistré dans ce navigateur, sur cet appareil.</p>
+        <p id="board-hint" class="hint">Enregistré dans ce navigateur, sur cet appareil.</p>
         <div id="clear-confirm" class="confirm" hidden>
           <span>Effacer tous les scores ?</span>
           <button id="btn-clear-yes" class="btn small" type="button">Effacer</button>

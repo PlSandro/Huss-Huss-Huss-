@@ -1,13 +1,13 @@
 // Main loop: camera/video -> pose -> gestures -> sound + HUSS pops + HUD.
 import { FilesetResolver, PoseLandmarker } from "../vendor/tasks-vision/vision_bundle.mjs";
-import { config, PATHS } from "./config.js";
+import { API_URL, config, PATHS } from "./config.js";
 import { bodyFromLandmarks } from "./body.js";
 import { GestureDetector } from "./gestures.js";
 import { PopSystem } from "./effects.js";
 import { SoundBank } from "./audio.js";
 import { drawChallenge, drawHud } from "./hud.js";
 import { Challenge } from "./game.js";
-import { Leaderboard, qualifies } from "./leaderboard.js";
+import { Leaderboard, RemoteBoard, qualifies } from "./leaderboard.js";
 
 const $ = (id) => document.getElementById(id);
 const video = $("video"), canvas = $("stage"), ctx = canvas.getContext("2d");
@@ -22,6 +22,7 @@ const ui = {
   again: $("btn-again"), closeResult: $("btn-close-result"),
   board: $("board"), clearBoard: $("btn-clear-board"), clearConfirm: $("clear-confirm"),
   clearYes: $("btn-clear-yes"), clearNo: $("btn-clear-no"),
+  boardTitle: $("board-title"), boardHint: $("board-hint"), saveBtn: $("btn-save"),
 };
 const durationInputs = [...document.querySelectorAll('input[name="duration"]')];
 
@@ -30,7 +31,7 @@ const pops = new PopSystem(config.popLife, config.maxPops);
 const sounds = new SoundBank();
 const game = new Challenge();
 const board = new Leaderboard();
-let freshDate = null, lastBeep = null;
+let remote = null, freshKey = null, lastBeep = null;
 let landmarker = null, running = false, lastT = null, fps = 0, flashUntil = 0, lastVideoTime = -1;
 
 function setStatus(text, isError = false) {
@@ -218,7 +219,7 @@ function endChallenge() {
   ui.resultScore.textContent = game.score.toFixed(2);
   ui.resultDetail.textContent =
     `${game.huss} HUSS en ${game.duration} s  ·  ${game.swipes} swipes, ${game.dabs} dabs  ·  pic ${game.best1s} HUSS en 1 s`;
-  const canSave = qualifies(board.entries, game.score);
+  const canSave = remote ? game.score > 0 : qualifies(board.entries, game.score);
   ui.resultForm.hidden = !canSave;
   ui.resultRank.hidden = canSave;
   ui.resultRank.textContent = game.score > 0 ? "Pas assez pour le top 10. Rejoue !" : "Aucun HUSS. Balaie plus vite !";
@@ -227,25 +228,42 @@ function endChallenge() {
   if (canSave) ui.playerName.focus({ preventScroll: true });
 }
 
-ui.resultForm.addEventListener("submit", (e) => {
+ui.resultForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (game.phase !== "done") return;
+  game.phase = "saving";
+  ui.saveBtn.disabled = true;
   board.lastName = ui.playerName.value.trim();
-  const { rank, entry } = board.add({
-    name: ui.playerName.value, score: game.score, huss: game.huss, duration: game.duration, dabs: game.dabs,
-  });
-  freshDate = entry.date;
+  const result = { name: ui.playerName.value, score: game.score, huss: game.huss, duration: game.duration, dabs: game.dabs };
+  let msg;
+  if (remote) {
+    try {
+      const { rank, entry, total } = await remote.add(result);
+      freshKey = `${entry.date}|${entry.name}`;
+      msg = rank === 1 ? "1er au classement mondial !" : `${rank}e sur ${total} au classement mondial`;
+    } catch (err) {
+      const { rank, entry } = board.add(result);
+      freshKey = String(entry.date);
+      msg = `Serveur injoignable (${err.message}). Score gardé sur cet appareil${rank ? ` : ${rank}e` : ""}.`;
+    }
+  } else {
+    const { rank, entry } = board.add(result);
+    freshKey = String(entry.date);
+    msg = rank ? `${rank}${rank === 1 ? "er" : "e"} au classement !` : "Enregistré.";
+  }
   game.phase = "saved";
+  ui.saveBtn.disabled = false;
   ui.resultForm.hidden = true;
   ui.resultRank.hidden = false;
-  ui.resultRank.textContent = rank ? `${rank}${rank === 1 ? "er" : "e"} au classement !` : "Enregistré.";
+  ui.resultRank.textContent = msg;
   renderBoard();
 });
 
 function renderBoard() {
-  const rows = board.entries.map((e) => {
+  const entries = remote ? remote.entries : board.entries;
+  const rows = entries.map((e) => {
     const li = document.createElement("li");
-    if (e.date === freshDate) li.className = "fresh";
+    if ((remote ? `${e.date}|${e.name}` : String(e.date)) === freshKey) li.className = "fresh";
     const name = document.createElement("span");
     name.className = "name";
     name.textContent = e.name;
@@ -262,8 +280,22 @@ function renderBoard() {
     return li;
   });
   ui.board.replaceChildren(...rows);
-  ui.clearBoard.hidden = board.entries.length === 0;
+  ui.clearBoard.hidden = !!remote || board.entries.length === 0;
+  ui.boardTitle.textContent = remote ? "Classement mondial" : "Classement";
+  ui.boardHint.textContent = remote
+    ? `Partagé entre tous les joueurs · ${remote.total} score${remote.total > 1 ? "s" : ""}`
+    : "Enregistré dans ce navigateur, sur cet appareil.";
 }
+
+async function connectRemote() {
+  remote = await RemoteBoard.connect([API_URL, new URL("./api", location.href).href]);
+  renderBoard();
+}
+
+setInterval(async () => {
+  if (!remote || document.hidden || game.active) return;
+  try { await remote.refresh(); renderBoard(); } catch { /* keep last list */ }
+}, 20000);
 
 ui.clearBoard.addEventListener("click", () => { ui.clearConfirm.hidden = false; });
 ui.clearNo.addEventListener("click", () => { ui.clearConfirm.hidden = true; });
@@ -271,6 +303,7 @@ ui.clearYes.addEventListener("click", () => {
   board.clear(); ui.clearConfirm.hidden = true; renderBoard();
 });
 renderBoard();
+connectRemote();
 
 if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
   setStatus("Ce navigateur ne donne pas accès à la caméra ici (HTTPS requis). Tu peux charger une vidéo.", true);
