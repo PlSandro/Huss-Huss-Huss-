@@ -4,7 +4,20 @@ Webcam tracker inspired by the "while they're out partying btw" reel: every fast
 arm swipe pops a neon **HUSS** on screen with a sound, a full dab triggers a
 HUSS burst, and a HUD shows the counters and wrist speed.
 
-## Installation
+## Version web (en ligne)
+
+Le site est dans `web/` : HTML + JS, sans build. MediaPipe tourne dans le navigateur
+et aucune image ne quitte la machine. Il est déployé automatiquement sur GitHub Pages
+par `.github/workflows/pages.yml` à chaque push.
+
+En local :
+```bash
+./web/fetch-vendor.sh                  # MediaPipe (JS + wasm) + modèle de pose -> web/vendor/
+python3 -m http.server -d web 8000     # puis http://localhost:8000
+```
+La caméra exige HTTPS ou `localhost`. Sans webcam, le bouton « Utiliser une vidéo » marche aussi.
+
+## Installation (version Python)
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
