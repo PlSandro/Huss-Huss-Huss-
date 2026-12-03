@@ -84,3 +84,53 @@ export function drawHud(ctx, W, H, { body, stats, maxSpeed, threshold, fps, flas
     ctx.restore();
   }
 }
+
+// Challenge overlay: big countdown, then timer + live HUSS/s at top centre.
+export function drawChallenge(ctx, W, H, game, t) {
+  if (!game.active && !(game.goUntil && t < game.goUntil)) return;
+  const s = Math.max(0.7, Math.min(W, H * 1.6) / 1100);
+  const DISPLAY = '"Bungee", "Arial Black", Impact, sans-serif';
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+
+  const big = (text, size, color, y) => {
+    ctx.font = `${Math.round(size)}px ${DISPLAY}`;
+    ctx.lineWidth = size * 0.12;
+    ctx.strokeStyle = "#141414";
+    ctx.shadowColor = color;
+    ctx.shadowBlur = size * 0.3;
+    ctx.strokeText(text, W / 2, y);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = color;
+    ctx.fillText(text, W / 2, y);
+  };
+
+  if (game.phase === "countdown") {
+    const left = game.countdownLeft(t), n = Math.ceil(left), frac = left - Math.floor(left);
+    ctx.fillStyle = "rgba(10,9,14,0.35)";
+    ctx.fillRect(0, 0, W, H);
+    big(String(n), 220 * s * (0.8 + 0.4 * frac), "#ffffff", H / 2);
+    ctx.font = `500 ${16 * s}px "JetBrains Mono", ui-monospace, monospace`;
+    ctx.fillStyle = "#ebebeb";
+    ctx.fillText(`${game.duration} s  ·  prépare tes bras`, W / 2, H / 2 + 150 * s);
+  } else if (game.phase === "playing") {
+    const left = game.timeLeft(t);
+    big(left.toFixed(1), 64 * s, left <= 3 ? "#ff5a5a" : "#ffffff", 52 * s);
+    const barW = 260 * s, x = W / 2 - barW / 2, y = 92 * s;
+    ctx.fillStyle = "rgba(40,40,40,0.85)";
+    ctx.fillRect(x, y, barW, 6 * s);
+    ctx.fillStyle = left <= 3 ? "#ff5a5a" : "#78ff96";
+    ctx.fillRect(x, y, barW * (left / game.duration), 6 * s);
+    ctx.font = `700 ${18 * s}px "JetBrains Mono", ui-monospace, monospace`;
+    ctx.lineWidth = 5 * s;
+    ctx.strokeStyle = "#141414";
+    const line = `${game.huss} HUSS  ·  ${game.liveRate(t).toFixed(2)}/s`;
+    ctx.strokeText(line, W / 2, y + 26 * s);
+    ctx.fillStyle = "#78ff96";
+    ctx.fillText(line, W / 2, y + 26 * s);
+  }
+  if (game.goUntil && t < game.goUntil) big("GO!", 150 * s, "#78ff96", H / 2);
+  ctx.restore();
+}

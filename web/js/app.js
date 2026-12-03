@@ -5,7 +5,9 @@ import { bodyFromLandmarks } from "./body.js";
 import { GestureDetector } from "./gestures.js";
 import { PopSystem } from "./effects.js";
 import { SoundBank } from "./audio.js";
-import { drawHud } from "./hud.js";
+import { drawChallenge, drawHud } from "./hud.js";
+import { Challenge } from "./game.js";
+import { Leaderboard, qualifies } from "./leaderboard.js";
 
 const $ = (id) => document.getElementById(id);
 const video = $("video"), canvas = $("stage"), ctx = canvas.getContext("2d");
@@ -14,11 +16,21 @@ const ui = {
   threshold: $("threshold"), thresholdOut: $("threshold-out"), mute: $("btn-mute"),
   reset: $("btn-reset"), mirror: $("mirror"), sounds: $("file-sounds"), soundsOut: $("sounds-out"),
   log: $("log"), controls: $("controls"),
+  challengeBtn: $("btn-challenge"), challengeHint: $("challenge-hint"),
+  result: $("result"), resultScore: $("result-score"), resultDetail: $("result-detail"),
+  resultForm: $("result-form"), playerName: $("player-name"), resultRank: $("result-rank"),
+  again: $("btn-again"), closeResult: $("btn-close-result"),
+  board: $("board"), clearBoard: $("btn-clear-board"), clearConfirm: $("clear-confirm"),
+  clearYes: $("btn-clear-yes"), clearNo: $("btn-clear-no"),
 };
+const durationInputs = [...document.querySelectorAll('input[name="duration"]')];
 
 const gestures = new GestureDetector(config);
 const pops = new PopSystem(config.popLife, config.maxPops);
 const sounds = new SoundBank();
+const game = new Challenge();
+const board = new Leaderboard();
+let freshDate = null, lastBeep = null;
 let landmarker = null, running = false, lastT = null, fps = 0, flashUntil = 0, lastVideoTime = -1;
 
 function setStatus(text, isError = false) {
@@ -47,6 +59,8 @@ async function start(srcSetter) {
     await video.play();
     ui.intro.hidden = true;
     ui.controls.hidden = false;
+    ui.challengeBtn.disabled = false;
+    ui.challengeHint.hidden = true;
     setStatus("");
     if (!running) { running = true; requestAnimationFrame(loop); }
   } catch (err) {
@@ -98,7 +112,10 @@ ui.sounds.addEventListener("change", async () => {
 });
 window.addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLInputElement) return;
-  if (e.key === "r" || e.key === "R") ui.reset.click();
+  if ((e.key === "r" || e.key === "R") && !game.active) ui.reset.click();
+  if (e.key === " " && !ui.challengeBtn.disabled && !(e.target instanceof HTMLButtonElement)) {
+    e.preventDefault(); ui.challengeBtn.click();
+  }
   if (e.key === "m" || e.key === "M") ui.mute.click();
 });
 
@@ -129,7 +146,16 @@ function loop() {
   const lms = res.landmarks && res.landmarks[0];
   const body = lms ? bodyFromLandmarks(lms, W, H, config.mirror) : null;
 
+  const phaseEvent = game.tick(t);
+  if (phaseEvent === "go") { game.goUntil = t + 0.6; sounds.beep(990, 0.25, 0.3); }
+  if (phaseEvent === "end") endChallenge();
+  if (game.phase === "countdown") {
+    const n = Math.ceil(game.countdownLeft(t));
+    if (n !== lastBeep) { lastBeep = n; sounds.beep(660, 0.12); }
+  }
+
   for (const ev of gestures.update(body, t)) {
+    game.record(ev, t);
     if (ev.type === "swipe") {
       const power = ev.speed / config.swipeThreshold;
       pops.spawn(ev.pos[0], ev.pos[1], t, {
@@ -153,9 +179,98 @@ function loop() {
   pops.draw(ctx, t, Math.min(W, H * 1.4) / 9);
   drawHud(ctx, W, H, {
     body, stats: gestures.stats, maxSpeed: gestures.maxSpeed,
-    threshold: config.swipeThreshold, fps, flash: t < flashUntil ? "DAB!" : null,
+    threshold: config.swipeThreshold, fps, flash: t < flashUntil && !game.active ? "DAB!" : null,
   });
+  drawChallenge(ctx, W, H, game, t);
 }
+
+// --- challenge + leaderboard ------------------------------------------------
+function selectedDuration() {
+  const el = durationInputs.find((i) => i.checked);
+  return el ? Number(el.value) : 20;
+}
+
+function setChallengeUi() {
+  const active = game.active;
+  ui.challengeBtn.textContent = active ? "Annuler le défi" : "Lancer le défi";
+  ui.challengeBtn.classList.toggle("danger", active);
+  durationInputs.forEach((i) => { i.disabled = active; });
+}
+
+function startChallenge() {
+  sounds.unlock();
+  ui.result.hidden = true;
+  gestures.resetStats();
+  lastBeep = null;
+  game.start(performance.now() / 1000, selectedDuration());
+  setChallengeUi();
+}
+
+ui.challengeBtn.addEventListener("click", () => {
+  if (game.active) { game.cancel(); setChallengeUi(); } else startChallenge();
+});
+ui.again.addEventListener("click", startChallenge);
+ui.closeResult.addEventListener("click", () => { ui.result.hidden = true; game.reset(); });
+
+function endChallenge() {
+  sounds.beep(440, 0.4, 0.3);
+  setChallengeUi();
+  ui.resultScore.textContent = game.score.toFixed(2);
+  ui.resultDetail.textContent =
+    `${game.huss} HUSS en ${game.duration} s  ·  ${game.swipes} swipes, ${game.dabs} dabs  ·  pic ${game.best1s} HUSS en 1 s`;
+  const canSave = qualifies(board.entries, game.score);
+  ui.resultForm.hidden = !canSave;
+  ui.resultRank.hidden = canSave;
+  ui.resultRank.textContent = game.score > 0 ? "Pas assez pour le top 10. Rejoue !" : "Aucun HUSS. Balaie plus vite !";
+  ui.playerName.value = board.lastName;
+  ui.result.hidden = false;
+  if (canSave) ui.playerName.focus({ preventScroll: true });
+}
+
+ui.resultForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (game.phase !== "done") return;
+  board.lastName = ui.playerName.value.trim();
+  const { rank, entry } = board.add({
+    name: ui.playerName.value, score: game.score, huss: game.huss, duration: game.duration, dabs: game.dabs,
+  });
+  freshDate = entry.date;
+  game.phase = "saved";
+  ui.resultForm.hidden = true;
+  ui.resultRank.hidden = false;
+  ui.resultRank.textContent = rank ? `${rank}${rank === 1 ? "er" : "e"} au classement !` : "Enregistré.";
+  renderBoard();
+});
+
+function renderBoard() {
+  const rows = board.entries.map((e) => {
+    const li = document.createElement("li");
+    if (e.date === freshDate) li.className = "fresh";
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = e.name;
+    const score = document.createElement("span");
+    score.className = "score";
+    score.append(e.score.toFixed(2), " ");
+    const unit = document.createElement("small");
+    unit.textContent = "/s";
+    score.append(unit);
+    const meta = document.createElement("span");
+    meta.className = "meta";
+    meta.textContent = `${e.huss} HUSS · ${e.duration} s`;
+    li.append(name, score, meta);
+    return li;
+  });
+  ui.board.replaceChildren(...rows);
+  ui.clearBoard.hidden = board.entries.length === 0;
+}
+
+ui.clearBoard.addEventListener("click", () => { ui.clearConfirm.hidden = false; });
+ui.clearNo.addEventListener("click", () => { ui.clearConfirm.hidden = true; });
+ui.clearYes.addEventListener("click", () => {
+  board.clear(); ui.clearConfirm.hidden = true; renderBoard();
+});
+renderBoard();
 
 if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
   setStatus("Ce navigateur ne donne pas accès à la caméra ici (HTTPS requis). Tu peux charger une vidéo.", true);

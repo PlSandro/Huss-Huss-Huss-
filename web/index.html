@@ -37,12 +37,57 @@
             </div>
             <p class="privacy">Tout tourne dans ton navigateur. Aucune image n'est envoyée.</p>
           </div>
+
+          <div id="result" class="result" hidden>
+            <p class="result-label">Temps écoulé</p>
+            <p class="result-score"><span id="result-score">0.00</span> <small>HUSS/s</small></p>
+            <p id="result-detail" class="result-detail"></p>
+            <form id="result-form" class="result-form">
+              <label for="player-name">Ton pseudo</label>
+              <div class="row">
+                <input id="player-name" type="text" maxlength="16" autocomplete="nickname" placeholder="Anonyme">
+                <button class="btn primary" type="submit">Enregistrer</button>
+              </div>
+            </form>
+            <p id="result-rank" class="result-rank" hidden></p>
+            <div class="row center">
+              <button id="btn-again" class="btn" type="button">Rejouer</button>
+              <button id="btn-close-result" class="btn ghost" type="button">Fermer</button>
+            </div>
+          </div>
         </div>
       </div>
       <p id="status" class="status" role="status" aria-live="polite"></p>
     </section>
 
     <aside class="side">
+      <div id="challenge" class="panel challenge">
+        <h3>Défi</h3>
+        <p class="hint">Score = HUSS par seconde. Un swipe = 1 HUSS, un dab complet = 3.</p>
+        <div class="seg" role="radiogroup" aria-label="Durée du défi">
+          <input type="radio" name="duration" id="dur-10" value="10"><label for="dur-10">10 s</label>
+          <input type="radio" name="duration" id="dur-20" value="20" checked><label for="dur-20">20 s</label>
+          <input type="radio" name="duration" id="dur-30" value="30"><label for="dur-30">30 s</label>
+        </div>
+        <button id="btn-challenge" class="btn primary wide" type="button" disabled>Lancer le défi</button>
+        <p id="challenge-hint" class="hint">Active d'abord la caméra.</p>
+      </div>
+
+      <div class="panel board">
+        <div class="board-head">
+          <h3>Classement</h3>
+          <button id="btn-clear-board" class="link" type="button" hidden>Effacer</button>
+        </div>
+        <ol id="board" class="board-list"></ol>
+        <p id="board-empty" class="log-empty">Aucun score. Lance un défi pour ouvrir le classement.</p>
+        <p class="hint">Enregistré dans ce navigateur, sur cet appareil.</p>
+        <div id="clear-confirm" class="confirm" hidden>
+          <span>Effacer tous les scores ?</span>
+          <button id="btn-clear-yes" class="btn small" type="button">Effacer</button>
+          <button id="btn-clear-no" class="btn small ghost" type="button">Annuler</button>
+        </div>
+      </div>
+
       <div id="controls" class="panel controls" hidden>
         <h3>Réglages</h3>
         <div class="field">
@@ -60,7 +105,7 @@
           <input id="file-sounds" type="file" accept="audio/*" multiple hidden>
           <small id="sounds-out" class="hint">Par défaut : « huss » synthétique.</small>
         </div>
-        <p class="keys"><kbd>R</kbd> reset · <kbd>M</kbd> muet</p>
+        <p class="keys"><kbd>Espace</kbd> défi · <kbd>R</kbd> reset · <kbd>M</kbd> muet</p>
       </div>
 
       <div class="panel term">

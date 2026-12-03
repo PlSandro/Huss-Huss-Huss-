@@ -26,6 +26,18 @@ export class SoundBank {
     return loaded.length;
   }
 
+  // Short sine beep for the challenge countdown.
+  beep(freq = 660, duration = 0.12, volume = 0.25) {
+    if (this.muted || !this.ctx) return;
+    const t0 = this.ctx.currentTime, osc = this.ctx.createOscillator(), g = this.ctx.createGain();
+    osc.frequency.value = freq;
+    g.gain.setValueAtTime(volume, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
+    osc.connect(g).connect(this.ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + duration);
+  }
+
   play(volume = 1) {
     if (this.muted || !this.ctx) return;
     const pool = this.custom.length ? this.custom : this.buffers;

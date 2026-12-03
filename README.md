@@ -10,6 +10,13 @@ Le site est dans `web/` : HTML + JS, sans build. MediaPipe tourne dans le naviga
 et aucune image ne quitte la machine. Il est déployé automatiquement sur GitHub Pages
 par `.github/workflows/pages.yml` à chaque push.
 
+**Défi chronométré** : choisis 10, 20 ou 30 s, puis « Lancer le défi » (ou `Espace`).
+Après un compte à rebours de 3 s, chaque swipe vaut 1 HUSS et chaque dab complet 3.
+**Score = HUSS ÷ durée (HUSS/s)**, donc comparable entre durées. Le top 10 est
+enregistré dans le navigateur (localStorage), sur l'appareil.
+
+Tests JS : `node --test web/tests/*.test.mjs`
+
 En local :
 ```bash
 ./web/fetch-vendor.sh                  # MediaPipe (JS + wasm) + modèle de pose -> web/vendor/
