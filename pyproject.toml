@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "huss"
+version = "0.1.0"
+description = "Dab / swipe tracker: fast arm moves pop a HUSS on screen (webcam + MediaPipe)."
+requires-python = ">=3.10"
+dependencies = ["mediapipe>=0.10.14", "opencv-python>=4.8", "numpy>=1.24", "pygame>=2.5"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+huss = "huss.app:main"
+
+[tool.setuptools]
+packages = ["huss"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
